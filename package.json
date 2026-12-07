@@ -2,7 +2,12 @@
   "name": "fog-the-cyber",
   "version": "1.0.0",
   "private": true,
-  "description": "FOG THE CYBER — futuristic cybersecurity learning platform",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" }
+  "description": "FOG THE CYBER — cybersecurity learning academy with accounts and saved progress",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check app.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": { "pg": "^8.16.3" }
 }

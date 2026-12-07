@@ -34,17 +34,72 @@ const lessons = {
 };
 let user=null, activeLesson=null, authMode='register';
 const $=s=>document.querySelector(s);
-const api=async(url,data)=>{const r=await fetch(url,{method:data?'POST':'GET',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j};
+const api=async(url,data)=>{
+ const r=await fetch(url,{method:data?'POST':'GET',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined,credentials:'same-origin'});
+ const contentType=r.headers.get('content-type')||'';
+ const raw=await r.text();
+ let j;
+ try { j=JSON.parse(raw); }
+ catch {
+  if (contentType.includes('text/html') || /^\s*<!doctype html|^\s*<html/i.test(raw)) {
+   throw new Error('The website returned a webpage instead of its account API. Start the FOG THE CYBER Node.js server with `npm start` (do not open index.html directly or use static-only hosting).');
+  }
+  throw new Error('The server returned an invalid response. Please restart the website server and try again.');
+ }
+ if(!r.ok)throw Error(j.error||'Request failed');
+ return j;
+};
 function showToast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
-function renderPaths(){const done=user?.completed||[];$('#pathGrid').innerHTML=paths.map(p=>{const count=p.lessons.filter(x=>done.includes(slug(x))).length;return `<article class="path-card" data-path="${p.id}"><div class="path-top"><span>PATH / ${p.num}</span><span class="path-tag">${p.tag}</span></div><div class="path-icon">${p.icon}</div><h3>${p.title}</h3><p>${p.desc}</p><div class="path-bottom"><span>${p.lessons.length} LESSONS</span><b>${count}/${p.lessons.length} COMPLETE ↗</b></div></article>`}).join('');document.querySelectorAll('.path-card').forEach(el=>el.addEventListener('click',()=>{const p=paths.find(x=>x.id===el.dataset.path);$('#missions').scrollIntoView({behavior:'smooth'});showToast(`${p.title.toUpperCase()} — SELECT A LESSON BELOW`)}))}
-function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g)}
-function renderMissions(){const done=user?.completed||[];let n=0;$('#missionList').innerHTML=paths.flatMap(p=>p.lessons.map((l,i)=>({p,l,i}))).map(({p,l,i})=>{const id=slug(l),isDone=done.includes(id);n++;return `<div class="mission ${isDone?'done':''}"><div class="mission-num">${String(n).padStart(2,'0')}</div><div><h3>${l}</h3><p>${p.title} · ${i+1} of ${p.lessons.length}</p></div><div class="mission-meta">${isDone?'CLEARED':'5–8 MIN'} · +25 XP</div><button data-lesson="${id}">${isDone?'REVIEW ↗':'START ↗'}</button></div>`}).join('');document.querySelectorAll('[data-lesson]').forEach(b=>b.addEventListener('click',()=>openLesson(b.dataset.lesson)))}
-function renderUser(){const logged=!!user;$('#navLogin').classList.toggle('hidden',logged);$('#navJoin').classList.toggle('hidden',logged);$('#userChip').classList.toggle('hidden',!logged);$('#dashboard').classList.toggle('hidden',!logged);if(logged){$('#navUsername').textContent=user.username;$('#avatar').textContent=user.username[0].toUpperCase();$('#welcomeName').textContent=user.username.toUpperCase()+'.';$('#levelBadge').textContent='LVL '+String(user.level).padStart(2,'0');const within=user.xp%100;$('#xpText').textContent=`${within} / 100 XP TO NEXT LEVEL`;$ ('#xpBar').style.width=within+'%';$('#xpCount').textContent=String(user.xp).padStart(3,'0');$('#completedCount').textContent=String(user.completed.length).padStart(2,'0')}renderPaths();renderMissions()}
+
+let selectedPathId = 'foundations';
+function renderPaths(){
+ const done=user?.completed||[];
+ $('#pathGrid').innerHTML=paths.map(p=>{
+  const count=p.lessons.filter(x=>done.includes(slug(x))).length;
+  return `<article class="path-card ${selectedPathId===p.id?'selected':''}" data-path="${p.id}" tabindex="0" role="button" aria-label="Explore ${p.title}">
+   <div class="path-top"><span>LEVEL / ${p.num}</span><span class="path-tag">${p.tag}</span></div>
+   <div class="path-icon">${p.icon}</div><h3>${p.title}</h3><p>${p.desc}</p>
+   <div class="path-bottom"><span>${p.lessons.length} LESSONS</span><b>${count}/${p.lessons.length} COMPLETE ↗</b></div>
+  </article>`;
+ }).join('');
+ document.querySelectorAll('.path-card').forEach(el=>{
+  const choose=()=>selectPath(el.dataset.path);
+  el.addEventListener('click',choose);
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}});
+ });
+ renderPathLessons();
+}
+function selectPath(id){
+ selectedPathId=id;
+ renderPaths();
+ const section=$('#pathLessons');
+ section.classList.remove('hidden');
+ section.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function renderPathLessons(){
+ const p=paths.find(x=>x.id===selectedPathId)||paths[0];
+ const done=user?.completed||[];
+ $('#selectedPathTitle').textContent=p.title;
+ $('#selectedPathDescription').textContent=p.desc;
+ $('#selectedPathMeta').textContent=`LEVEL ${p.num} · ${p.lessons.length} LESSONS`;
+ $('#pathLessonList').innerHTML=p.lessons.map((l,i)=>{
+  const id=slug(l),isDone=done.includes(id);
+  return `<article class="lesson-card ${isDone?'done':''}">
+   <div class="lesson-card-num">${String(i+1).padStart(2,'0')}</div>
+   <div class="lesson-card-copy"><h3>${l}</h3><p>${isDone?'COMPLETED':'LEARNING TOPIC'} · APPROX. 5–8 MIN</p></div>
+   <button class="lesson-open" data-lesson="${id}">${isDone?'REVIEW LESSON ↗':'START LESSON ↗'}</button>
+  </article>`;
+ }).join('');
+ document.querySelectorAll('[data-lesson]').forEach(b=>b.addEventListener('click',()=>openLesson(b.dataset.lesson)));
+}
+function renderUser(){const logged=!!user;$('#navLogin').classList.toggle('hidden',logged);$('#navJoin').classList.toggle('hidden',logged);$('#userChip').classList.toggle('hidden',!logged);$('#dashboard').classList.toggle('hidden',!logged);if(logged){$('#navUsername').textContent=user.username;$('#avatar').textContent=user.username[0].toUpperCase();$('#welcomeName').textContent=user.username.toUpperCase()+'.';$('#levelBadge').textContent='LVL '+String(user.level).padStart(2,'0');const within=user.xp%100;$('#xpText').textContent=`${within} / 100 XP TO NEXT LEVEL`;$ ('#xpBar').style.width=within+'%';$('#xpCount').textContent=String(user.xp).padStart(3,'0');$('#completedCount').textContent=String(user.completed.length).padStart(2,'0')}renderPaths();renderPathLessons()}
 function openAuth(mode='register'){authMode=mode;$('#authModal').classList.remove('hidden');setAuthMode(mode);$('#formError').textContent=''}
 function closeAuth(){$('#authModal').classList.add('hidden')}
 function setAuthMode(mode){authMode=mode;document.querySelectorAll('.auth-tabs button').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));const reg=mode==='register';$('#usernameLabel').classList.toggle('hidden',!reg);$('#identityLabel').classList.toggle('hidden',reg);$('#authForm [name="username"]').required=reg;$('#authForm [name="email"]').required=reg;$('#authForm [name="identity"]').required=!reg;$('#authForm [name="email"]').classList.toggle('hidden',!reg);$('#modalTitle').innerHTML=reg?'CREATE YOUR<br>OPERATIVE ID.':'WELCOME<br>BACK, AGENT.';$('#modalSub').textContent=reg?'Join the academy. Your training starts here.':'Enter your credentials to continue training.';$('#submitAuth').textContent=reg?'CREATE ACCOUNT ↗':'ACCESS THE GRID ↗';$('#authForm [name="password"]').autocomplete=reg?'new-password':'current-password'}
-async function openLesson(id){if(!user){openAuth('register');showToast('CREATE AN ACCOUNT TO TRACK YOUR PROGRESS');return}const all=paths.flatMap(p=>p.lessons.map((l,i)=>({l,p,i})));const item=all.find(x=>slug(x.l)===id);if(!item)return;activeLesson={id,...item};$('#lessonKicker').textContent=`${item.p.title.toUpperCase()} / LESSON ${String(item.i+1).padStart(2,'0')}`;$('#lessonTitle').textContent=item.l.toUpperCase();const content=lessons[item.l]||[];$('#lessonContent').innerHTML=`<p>${content[0]}</p><h3>CORE CONCEPTS</h3><p>${content[1]}</p><div class="callout">${content[2]}</div><h3>FIELD NOTES</h3><ul><li>Take your time and understand the concepts.</li><li>Practice only in environments where you have permission.</li><li>Revisit this lesson whenever you need a refresher.</li></ul>`;const completed=user.completed.includes(id);$('#completeLesson').textContent=completed?'LESSON ALREADY CLEARED ✓':'MARK COMPLETE +25 XP ↗';$('#completeLesson').disabled=completed;$('#completeLesson').style.opacity=completed?'.55':'1';$('#lessonModal').classList.remove('hidden')}
-async function completeLesson(){if(!activeLesson)return;try{const r=await api('/api/progress',{lessonId:activeLesson.id});user=r.user;renderUser();$('#completeLesson').textContent='LESSON CLEARED ✓';$('#completeLesson').disabled=true;showToast('MISSION CLEARED · +25 XP');}catch(e){showToast(e.message)}}
+async function openLesson(id){const all=paths.flatMap(p=>p.lessons.map((l,i)=>({l,p,i})));const item=all.find(x=>slug(x.l)===id);if(!item)return;activeLesson={id,...item};$('#lessonKicker').textContent=`${item.p.title.toUpperCase()} / LESSON ${String(item.i+1).padStart(2,'0')}`;$('#lessonTitle').textContent=item.l.toUpperCase();const content=lessons[item.l]||[];$('#lessonContent').innerHTML=`<p>${content[0]}</p><h3>CORE CONCEPTS</h3><p>${content[1]}</p><div class="callout">${content[2]}</div><h3>FIELD NOTES</h3><ul><li>Take your time and understand the concepts.</li><li>Practice only in environments where you have permission.</li><li>Revisit this lesson whenever you need a refresher.</li></ul>`;const completed=!!user && user.completed.includes(id);$('#completeLesson').textContent=completed?'LESSON ALREADY CLEARED ✓':'MARK COMPLETE +25 XP ↗';$('#completeLesson').disabled=completed;$('#completeLesson').style.opacity=completed?'.55':'1';$('#lessonModal').classList.remove('hidden')}
+async function completeLesson(){if(!activeLesson)return;if(!user){openAuth('register');showToast('CREATE AN ACCOUNT TO SAVE YOUR PROGRESS');return}try{const r=await api('/api/progress',{lessonId:activeLesson.id});user=r.user;renderUser();$('#completeLesson').textContent='LESSON CLEARED ✓';$('#completeLesson').disabled=true;showToast('LESSON COMPLETED · +25 XP');}catch(e){showToast(e.message)}}
 $('#authForm').addEventListener('submit',async e=>{e.preventDefault();$('#formError').textContent='';const f=new FormData(e.currentTarget);const payload=authMode==='register'?{username:f.get('username'),email:f.get('email'),password:f.get('password')}:{identity:f.get('identity'),password:f.get('password')};try{const r=await api('/api/'+authMode,payload);user=r.user;closeAuth();renderUser();showToast(authMode==='register'?'OPERATIVE ID CREATED. WELCOME TO THE GRID.':'ACCESS GRANTED. WELCOME BACK.')}catch(err){$('#formError').textContent=err.message}});
-$('#navJoin').onclick=$('#heroStart').onclick=$('#bottomJoin').onclick=()=>openAuth('register');$('#navLogin').onclick=()=>openAuth('login');$('#closeModal').onclick=closeAuth;$('#authModal').addEventListener('click',e=>{if(e.target===$('#authModal'))closeAuth()});document.querySelectorAll('.auth-tabs button').forEach(b=>b.onclick=()=>setAuthMode(b.dataset.mode));$('#logoutBtn').onclick=async()=>{await api('/api/logout',{});user=null;renderUser();showToast('SESSION CLOSED')};$('#closeLesson').onclick=()=>$('#lessonModal').classList.add('hidden');$('#completeLesson').onclick=completeLesson;$('#lessonModal').addEventListener('click',e=>{if(e.target===$('#lessonModal'))$('#lessonModal').classList.add('hidden')});$('#mobileMenu').onclick=()=>{const n=document.querySelector('nav');n.style.display=n.style.display==='flex'?'none':'flex';n.style.position='absolute';n.style.top='70px';n.style.left='0';n.style.right='0';n.style.padding='25px';n.style.background='#090a0d';n.style.flexDirection='column'};
+$('#navJoin').onclick=$('#bottomJoin').onclick=()=>openAuth('register');
+$('#heroStart').onclick=()=>$('#academy').scrollIntoView({behavior:'smooth'});
+$('#navLogin').onclick=()=>openAuth('login');$('#closeModal').onclick=closeAuth;$('#authModal').addEventListener('click',e=>{if(e.target===$('#authModal'))closeAuth()});document.querySelectorAll('.auth-tabs button').forEach(b=>b.onclick=()=>setAuthMode(b.dataset.mode));$('#logoutBtn').onclick=async()=>{await api('/api/logout',{});user=null;renderUser();showToast('SESSION CLOSED')};$('#closeLesson').onclick=()=>$('#lessonModal').classList.add('hidden');$('#completeLesson').onclick=completeLesson;$('#lessonModal').addEventListener('click',e=>{if(e.target===$('#lessonModal'))$('#lessonModal').classList.add('hidden')});$('#mobileMenu').onclick=()=>{const n=document.querySelector('nav');n.style.display=n.style.display==='flex'?'none':'flex';n.style.position='absolute';n.style.top='70px';n.style.left='0';n.style.right='0';n.style.padding='25px';n.style.background='#090a0d';n.style.flexDirection='column'};
 (async()=>{try{const r=await api('/api/me');user=r.user}catch{user=null}renderUser()})();

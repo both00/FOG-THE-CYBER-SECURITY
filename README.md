@@ -1,5 +1,3 @@
-website link> https://both00.github.io/FOG-THE-CYBER-SECURITY/#home
-
 # FOG THE CYBER
 
 A futuristic black-and-white cybersecurity learning website with a lime accent, registration/login, account sessions, learning paths, lessons, XP, and levels.
